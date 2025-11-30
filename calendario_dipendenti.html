@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Calendario Settimanale Solo Consultazione</title>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 20px auto;
+    padding: 20px;
+    background: #16213e;
+    color: #e0e6ed;
+    max-width: 1500px;
+  }
+  #navSettimana {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  #navSettimana button {
+    padding: 8px 16px;
+    font-weight: 700;
+    border-radius: 8px;
+    border: none;
+    background-color: #ffc107;
+    color: #16213e;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+  #navSettimana button:hover {
+    background-color: #e6b800;
+  }
+
+  #azioniSettimana {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 15px;
+  }
+  #downloadJpgBtn {
+    padding: 8px 16px;
+    font-weight: 700;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    background-color: #4caf50;
+    color: #fff;
+    transition: background-color 0.3s;
+  }
+  #downloadJpgBtn:hover {
+    background-color: #3e8e41;
+  }
+
+  #calendario {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(180px, 1fr));
+    gap: 16px;
+    margin-top: 30px;
+  }
+
+  .giorno-colonna {
+    position: relative;
+    background: rgba(40, 40, 60, 0.85);
+    border-radius: 15px;
+    padding: 12px 12px 60px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+    color: #e0e6ed;
+    min-height: 600px;
+    overflow-y: auto;
+  }
+  .nome-giorno-button {
+    background: none;
+    border: none;
+    color: #e0e6ed;
+    font-weight: 700;
+    font-size: 1.25em;
+    padding-bottom: 6px;
+    border-bottom: 1px solid transparent;
+    margin-bottom: 10px;
+    width: 100%;
+    text-align: center;
+    position: sticky;
+    top: 0;
+    background: rgba(22,33,62,0.9);
+    z-index: 10;
+  }
+  .nome-giorno-button.selected {
+    border-bottom: 3px solid #ffc107;
+    color: #ffc107;
+    font-weight: 800;
+  }
+
+  .fascia-oraria {
+    position: absolute;
+    border-radius: 8px; padding: 4px 6px;
+    font-weight: 600; font-size: 0.9em;
+    color: white; overflow: hidden;
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    white-space: normal;
+    word-wrap: break-word;
+    min-width: 50px;
+    cursor: default; /* non cliccabile */
+  }
+
+  /* Usa colori dipendenti */
+  .colore-Giusy { background-color: #FF6659; border-color: #e84e3d; }
+  .colore-Gabriella { background-color: #94D2BD; color: #16213e; border-color: #698f7f; }
+  .colore-AnnaChiara { background-color: #FFB703; color: #16213e; border-color: #cc9b02; }
+  .colore-Davide { background-color: #2A9D8F; border-color: #1e6f6a; }
+  .colore-Francesca { background-color: #4DA6FF; color: #16213e; border-color: #2b76dd; }
+  .colore-Federica { background-color: #3D405B; border-color: #303445; }
+
+  #tabellaRiepilogo {
+    width: 100%; max-width: 600px;
+    margin-top: 30px;
+    border-collapse: collapse;
+    background: rgba(40,40,60,0.85);
+    color: #e0e6ed;
+  }
+  #tabellaRiepilogo th, #tabellaRiepilogo td {
+    border: 1px solid rgba(255,255,255,0.15);
+    padding: 8px 12px; text-align: center;
+    font-weight: 600;
+  }
+  #tabellaRiepilogo th {
+    background: rgba(255,255,255,0.1);
+  }
+</style>
+</head>
+<body>
+
+<h2>Calendario Settimanale - Solo Consultazione</h2>
+
+<div id="navSettimana">
+  <button id="prevWeekBtn">← Settimana precedente</button>
+  <button id="nextWeekBtn">Settimana successiva →</button>
+</div>
+
+<div id="azioniSettimana">
+  <button id="downloadJpgBtn">Scarica turni in JPG</button>
+</div>
+
+<div id="calendario"></div>
+
+<h3>Riepilogo Ore Settimanali</h3>
+<table id="tabellaRiepilogo">
+  <thead><tr><th>Dipendente</th><th>Ore Target</th><th>Ore Lavorate</th><th>+/- Ore</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const giorniSettimana = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+const abbreviazioni = {
+  "Davide": "Dav", "Anna Chiara": "ACh", "Federica": "Fede",
+  "Francesca": "Fra", "Giusy": "Giu", "Gabriella": "Gab"
+};
+const dipendenti = Object.keys(abbreviazioni);
+const categorieDipendenti = {
+  "Giusy": "vendite", "Gabriella": "vendite",
+  "Anna Chiara": "vendite", "Davide": "vendite",
+  "Francesca": "magazziniere", "Federica": "magazziniere"
+};
+const oreTarget = {
+  "Giusy": 27, "Gabriella": 40, "Anna Chiara": 40,
+  "Davide": null, "Francesca": 24, "Federica": 24
+};
+
+let settimanaOffset = 0;
+let giornoSelezionato = 'Lunedì';
+
+function oraToDecimale(oraStr) {
+  const [hh, mm] = oraStr.split(':').map(Number);
+  return hh + mm / 60;
+}
+
+function getDateForWeekdays(offset = 0) {
+  const oggi = new Date();
+  const giornoSettimana = oggi.getDay();
+  const lunedi = new Date(oggi);
+  lunedi.setDate(oggi.getDate() - ((giornoSettimana + 6) % 7) + offset * 7);
+
+  const opzioni = { day: 'numeric', month: 'short' };
+  return giorniSettimana.map((_, i) => {
+    const data = new Date(lunedi);
+    data.setDate(lunedi.getDate() + i);
+    return data.toLocaleDateString('it-IT', opzioni);
+  });
+}
+
+// Funzione per calcolare colonne sovrapposte uguale versione admin
+function calcolaColonneSovrapposte(turni) {
+  const colonne = [];
+  turni.forEach(turno => {
+    let assegnato = false;
+    for (let i = 0; i < colonne.length; i++) {
+      const col = colonne[i];
+      const sovrappone = col.some(t => !(turno[1] <= t[0] || turno[0] >= t[1]));
+      if (!sovrappone) {
+        col.push(turno);
+        turno.colonna = i;
+        assegnato = true;
+        break;
+      }
+    }
+    if (!assegnato) {
+      colonne.push([turno]);
+      turno.colonna = colonne.length - 1;
+    }
+  });
+  return colonne.length;
+}
+
+// Funzione per disegnare calendario da dati turni
+function aggiornaCalendario(datiSettimana) {
+  const contenitore = document.getElementById('calendario');
+  contenitore.innerHTML = '';
+
+  const dateSettimana = getDateForWeekdays(settimanaOffset);
+
+  giorniSettimana.forEach((giorno, i) => {
+    const colonna = document.createElement('div');
+    colonna.className = 'giorno-colonna';
+
+    const titoloGiorno = document.createElement('button');
+    titoloGiorno.className = 'nome-giorno-button';
+    titoloGiorno.textContent = `${giorno} ${dateSettimana[i]}`;
+    if (giorno === giornoSelezionato) titoloGiorno.classList.add('selected');
+    colonna.appendChild(titoloGiorno);
+
+    const turniGiorno = [];
+    dipendenti.forEach(dip => {
+      if (datiSettimana[dip] && datiSettimana[dip][giorno]) {
+        datiSettimana[dip][giorno].forEach(fascia => {
+          turniGiorno.push({
+            dipendente: dip,
+            inizio: fascia[0],
+            fine: fascia[1],
+            categoria: categorieDipendenti[dip],
+            colonna: null
+          });
+        });
+      }
+    });
+
+    turniGiorno.sort((a, b) => a.inizio.localeCompare(b.inizio));
+    const intervalli = turniGiorno.map(t => [t.inizio, t.fine]);
+    const numColonne = calcolaColonneSovrapposte(intervalli);
+
+    for (let i = 0; i < turniGiorno.length; i++) {
+      turniGiorno[i].colonna = intervalli[i].colonna;
+    }
+
+    const altezzaTotale = 520;
+    const offsetTopFasce = 90;
+    const oraInizio = 8.5;
+    const oraFine = 20;
+    const durataGiorno = oraFine - oraInizio;
+
+    turniGiorno.forEach(turno => {
+      const badge = document.createElement('div');
+      badge.classList.add(
+        'fascia-oraria',
+        'colore-' + turno.dipendente.replace(/\s/g, ''),
+        turno.categoria
+      );
+
+      const label = abbreviazioni[turno.dipendente] || turno.dipendente;
+
+      badge.title = `${turno.dipendente} ${turno.inizio} - ${turno.fine}`;
+      badge.textContent = `${label}: ${turno.inizio} - ${turno.fine}`;
+
+      const topPercent = (oraToDecimale(turno.inizio) - oraInizio) / durataGiorno;
+      const heightPercent = (oraToDecimale(turno.fine) - oraToDecimale(turno.inizio)) / durataGiorno;
+
+      badge.style.top = offsetTopFasce + topPercent * altezzaTotale + 'px';
+      badge.style.height = heightPercent * altezzaTotale - 4 + 'px';
+
+      const larghezza = 100 / numColonne;
+      badge.style.width = `calc(${larghezza}% - 6px)`;
+      badge.style.left = `calc(${turno.colonna * larghezza}% + 3px)`;
+      colonna.appendChild(badge);
+    });
+
+    contenitore.appendChild(colonna);
+  });
+}
+
+function aggiornaRiepilogoOre(datiSettimana) {
+  const tbody = document.querySelector('#tabellaRiepilogo tbody');
+  tbody.innerHTML = '';
+  dipendenti.forEach(dip => {
+    let oreLavorate = 0;
+    if (datiSettimana[dip]) {
+      for (const giorno of giorniSettimana) {
+        if (datiSettimana[dip][giorno]) {
+          datiSettimana[dip][giorno].forEach(([inizio, fine]) => {
+            const [hh, mm] = [inizio.split(':')[0], inizio.split(':')[1]];
+            oreLavorate += (parseInt(fine.split(':')[0])*60 + parseInt(fine.split(':')[1]) - (parseInt(hh)*60 + parseInt(mm)))/60;
+          });
+        }
+      }
+    }
+    const oreT = oreTarget[dip];
+    const differenza = oreT !== null ? oreLavorate - oreT : null;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${dip}</td>
+      <td>${oreT !== null ? oreT.toFixed(2) : 'N/A'}</td>
+      <td>${oreLavorate.toFixed(2)}</td>
+      <td style="color: ${differenza !== null && differenza >= 0 ? '#4caf50' : '#f44336'};">
+        ${differenza !== null ? (differenza >= 0 ? '+' : '') + differenza.toFixed(2) : '-'}
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function loadData(weekOffset) {
+  fetch('turni.json')
+    .then(response => {
+      if (!response.ok) throw new Error('File turni.json non trovato o errore di rete');
+      return response.json();
+    })
+    .then(data => {
+      // Calcola la chiave settimana
+      const oggi = new Date();
+      const giornoSettimana = oggi.getDay();
+      const lunedi = new Date(oggi);
+      lunedi.setDate(oggi.getDate() - ((giornoSettimana + 6) % 7) + weekOffset * 7);
+      const year = lunedi.getFullYear();
+      const primoGennaio = new Date(year, 0, 1);
+      const pastDaysOfYear = (lunedi - primoGennaio) / 86400000;
+      const weekNumber = Math.ceil((pastDaysOfYear + primoGennaio.getDay() + 1) / 7);
+      const weekKey = `${year}-W${String(weekNumber).padStart(2,'0')}`;
+
+      const datiSettimana = data[weekKey] || {};
+
+      aggiornaCalendario(datiSettimana);
+      aggiornaRiepilogoOre(datiSettimana);
+    })
+    .catch(error => {
+      alert(error.message);
+    });
+}
+
+document.getElementById('prevWeekBtn').onclick = () => {
+  settimanaOffset--;
+  loadData(settimanaOffset);
+};
+
+document.getElementById('nextWeekBtn').onclick = () => {
+  settimanaOffset++;
+  loadData(settimanaOffset);
+};
+
+document.getElementById('downloadJpgBtn').onclick = () => {
+  const area = document.body; // cattura l'intera pagina
+  window.scrollTo(0, 0);
+
+  html2canvas(area, {
+    scale: 2,
+    useCORS: true
+  }).then(canvas => {
+    const link = document.createElement('a');
+    link.download = 'turni-settimanali.jpg';
+    link.href = canvas.toDataURL('image/jpeg', 0.9);
+    link.click();
+  });
+};
+
+// Carica dati iniziali settimana corrente
+loadData(settimanaOffset);
+</script>
+
+</body>
+</html>
